@@ -1,0 +1,74 @@
+{
+  "abi": 1,
+  "id": "mixcloud",
+  "name": "Mixcloud",
+  "version": "1.0.0",
+  "description": "Mixcloud music provider for cliamp",
+  "permissions": [
+    "provider",
+    "http",
+    "credentials",
+    "catalog"
+  ],
+  "commands": [
+    "check"
+  ],
+  "provider": {
+    "features": [
+      "search",
+      "artists",
+      "albums",
+      "genres",
+      "refresh",
+      "genre_search",
+      "genre_favorite"
+    ],
+    "labels": [
+      "Creator",
+      "Show"
+    ],
+    "genre_sort": [
+      {
+        "id": "latest",
+        "name": "Latest"
+      },
+      {
+        "id": "popular",
+        "name": "Popular"
+      }
+    ],
+    "album_sort": [
+      {
+        "id": "latest",
+        "name": "Recent Releases"
+      },
+      {
+        "id": "popular",
+        "name": "Popular"
+      }
+    ]
+  },
+  "fields": [
+    {
+      "key": "username",
+      "label": "Username"
+    },
+    {
+      "key": "access_token",
+      "label": "Access token",
+      "secret": true
+    },
+    {
+      "key": "styles",
+      "label": "Styles"
+    },
+    {
+      "key": "max_items",
+      "label": "Max items"
+    },
+    {
+      "key": "cookies_from",
+      "label": "Optional yt-dlp browser for playback"
+    }
+  ]
+}
