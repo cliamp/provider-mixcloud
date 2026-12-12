@@ -2,9 +2,11 @@
 
 Install this standalone WebAssembly provider with a cliamp build that supports external Wasm providers. The repository includes `mixcloud.wasm`.
 
+You install plugins at your own risk. Review the source and permissions before you approve a plugin.
+
 ```sh
 cliamp plugins install cliamp/provider-mixcloud
-cliamp plugins setup mixcloud
+cliamp setup mixcloud
 cliamp --provider mixcloud
 ```
 
@@ -12,7 +14,9 @@ Install `yt-dlp` on the player host. Browse shows and creators, search genres an
 
 ## Configuration
 
-Use `[plugins.mixcloud]` in `config.toml` for ordinary settings. `cliamp plugins setup mixcloud` puts secret values in the plugin credential store. Restart cliamp after setup.
+Open `cliamp setup` and select **Mixcloud** under **Provider Plugins**. Press `Ctrl+S` to save. Press `p` to open the provider or `d` to make it your startup source.
+
+Use `[plugins.mixcloud]` in `config.toml` for ordinary settings. `cliamp setup mixcloud` puts secret values in the plugin credential store. Restart cliamp after setup.
 
 | Key | Storage |
 |---|---|
@@ -26,7 +30,7 @@ The module requests these permissions: `provider`, `http`, `credentials`, `catal
 
 ## Build and test
 
-Use Go 1.26.11 and the cliamp CLI. The SDK and service code are in this repository. The build does not need a cliamp checkout.
+Use Go 1.26.11 and the cliamp CLI. `plugin.json` declares settings and permissions. The build embeds `setup.json` with the form hints and rules. The SDK and service code are in this repository. The build does not need a cliamp checkout.
 
 ```sh
 make check

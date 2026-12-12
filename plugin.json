@@ -2,8 +2,8 @@
   "abi": 1,
   "id": "mixcloud",
   "name": "Mixcloud",
-  "version": "1.0.0",
-  "description": "Mixcloud music provider for cliamp",
+  "version": "1.1.0",
+  "description": "Discover shows and creators, or connect your Mixcloud profile.",
   "permissions": [
     "provider",
     "http",
@@ -55,20 +55,20 @@
     },
     {
       "key": "access_token",
-      "label": "Access token",
+      "label": "OAuth access token",
       "secret": true
     },
     {
       "key": "styles",
-      "label": "Styles"
+      "label": "Favorite styles"
     },
     {
       "key": "max_items",
-      "label": "Max items"
+      "label": "Shows per view"
     },
     {
       "key": "cookies_from",
-      "label": "Optional yt-dlp browser for playback"
+      "label": "Playback browser"
     }
   ]
 }

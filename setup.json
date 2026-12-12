@@ -1,0 +1,29 @@
+{
+  "intro": "Discover shows and creators, or connect your Mixcloud profile.",
+  "needs": [
+    "yt-dlp for playback",
+    "Optional username or OAuth token"
+  ],
+  "next": "Open Mixcloud and choose Recent Releases, or press Ctrl+F to search.",
+  "fields": {
+    "username": {
+      "help": "Optional. Use the name from mixcloud.com/yourname."
+    },
+    "access_token": {
+      "help": "Optional. Connect an account to see personal collections."
+    },
+    "styles": {
+      "help": "Optional. Separate styles with commas, for example jazz, soul, ambient."
+    },
+    "max_items": {
+      "help": "Choose a number from 1 to 500.",
+      "min": 1,
+      "max": 500,
+      "default": "100"
+    },
+    "cookies_from": {
+      "help": "Optional. Enter the browser name for yt-dlp, for example firefox."
+    }
+  },
+  "shortcut": "X"
+}
