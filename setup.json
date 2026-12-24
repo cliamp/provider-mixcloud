@@ -1,10 +1,11 @@
 {
   "intro": "Discover shows and creators, or connect your Mixcloud profile.",
   "needs": [
-    "yt-dlp for playback",
-    "Optional username or OAuth token"
+    "yt-dlp for playback and browser-cookie access",
+    "Optional username or OAuth token",
+    "For Stream (New Shows): a username or OAuth token and a browser signed in to Mixcloud"
   ],
-  "next": "Open Mixcloud and choose Recent Releases, or press Ctrl+F to search.",
+  "next": "Open Mixcloud and choose Recent Releases or, with browser access configured, Stream (New Shows). Press Ctrl+F to search.",
   "fields": {
     "username": {
       "help": "Optional. Use the name from mixcloud.com/yourname."
@@ -22,7 +23,7 @@
       "default": "100"
     },
     "cookies_from": {
-      "help": "Optional. Enter the browser name for yt-dlp, for example firefox."
+      "help": "Optional for playback. Required for Stream (New Shows): enter a browser signed in to Mixcloud, for example firefox. Also configure a username or OAuth token."
     }
   },
   "shortcut": "X"
