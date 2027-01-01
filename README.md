@@ -49,6 +49,10 @@ cliamp plugins install ./mixcloud.wasm
 
 The unit tests use local fixtures and no personal account. To update an installation from GitHub, run `cliamp plugins update mixcloud`.
 
+## Credits
+
+Kingsley Faulkner, [@kingsleyfaulkner](https://github.com/kingsleyfaulkner), built the original Mixcloud provider in cliamp before the move to WebAssembly. See [bjarneo/cliamp#344](https://github.com/bjarneo/cliamp/pull/344) and [bjarneo/cliamp#613](https://github.com/bjarneo/cliamp/pull/613).
+
 ## License
 
 The source derives from the cliamp provider. See [LICENSE](LICENSE).
