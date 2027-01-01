@@ -101,10 +101,7 @@ func TestAccountPlaylistsStreamRequiresBrowserCookies(t *testing.T) {
 				}
 			})
 			defer server.Close()
-			p.client.loadCookies = func(context.Context, string) (http.CookieJar, error) {
-				t.Fatal("unexpected cookie extraction")
-				return nil, nil
-			}
+			withNewShowsHost(t, nil, nil)
 
 			lists, err := p.Playlists()
 			if err != nil {

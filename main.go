@@ -54,7 +54,7 @@ func connect() (playlist.Provider, error) {
 	if err := cliamp.Call("store.get", map[string]string{"key": "styles"}, &saved); err == nil && saved != nil {
 		styles = saved
 	}
-	return NewFromConfig(Config{Enabled: true, Username: c["username"], AccessToken: c["access_token"], MaxItems: c.number("max_items", DefaultMaxItems), Styles: styles, StylesSet: styles != nil, SaveStyles: func(v []string) error {
+	return NewFromConfig(Config{Enabled: true, Username: c["username"], AccessToken: c["access_token"], CookiesFrom: c["cookies_from"], MaxItems: c.number("max_items", DefaultMaxItems), Styles: styles, StylesSet: styles != nil, SaveStyles: func(v []string) error {
 		return cliamp.Call("store.set", map[string]any{"key": "styles", "value": v}, nil)
 	}}), nil
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	cliamp "github.com/cliamp/provider-mixcloud/sdk"
 )
 
 const newShowsPageSize = 20
@@ -57,22 +60,10 @@ func (c *client) newShows(ctx context.Context, browser string, limit int) ([]api
 	if browser == "" {
 		return nil, errNewShowsSession
 	}
-	jar, err := c.loadCookies(ctx, browser)
-	if err != nil {
-		return nil, fmt.Errorf("mixcloud: load New Shows session: %w", err)
-	}
 	endpoint, err := url.Parse(c.feedURL)
 	if err != nil {
 		return nil, errors.New("mixcloud: invalid New Shows endpoint")
 	}
-	if jar == nil || len(jar.Cookies(endpoint)) == 0 {
-		return nil, errNewShowsSession
-	}
-	// Isolate website cookies from REST requests and never follow a redirect
-	// with them. OAuth credentials are not sent to this endpoint.
-	session := *c.httpClient
-	session.Jar = jar
-	session.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	limit = max(limit, 1)
 	shows := make([]apiCloudcast, 0, min(limit, newShowsPageSize))
@@ -93,10 +84,30 @@ func (c *client) newShows(ctx context.Context, browser string, limit int) ([]api
 		}
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", "cliamp-mixcloud/1")
-		resp, err := session.Do(req)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		var reply struct {
+			Status  int         `json:"status"`
+			Body    []byte      `json:"body"`
+			Headers http.Header `json:"headers"`
+		}
+		err = cliamp.Call("http.get", map[string]any{
+			"url": req.URL.String(),
+			"headers": map[string]string{
+				"Accept": req.Header.Get("Accept"), "User-Agent": req.Header.Get("User-Agent"),
+			},
+			"browser_cookies": true,
+			"binary":          true,
+			"reload":          cursor == nil,
+		}, &reply)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err != nil {
 			return nil, fmt.Errorf("mixcloud: request New Shows: %w", redactRequestURL(err, "Mixcloud New Shows"))
 		}
+		resp := &http.Response{StatusCode: reply.Status, Header: reply.Headers, Body: io.NopCloser(bytes.NewReader(reply.Body))}
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()
 			retry, _ := strconv.Atoi(resp.Header.Get("Retry-After"))

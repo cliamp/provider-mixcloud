@@ -10,7 +10,7 @@ cliamp setup mixcloud
 cliamp --provider mixcloud
 ```
 
-Install `yt-dlp` on the player host. Browse shows and creators, search genres and save favorites. Configure an optional username or OAuth access token for account views. Separate favorite `styles` with commas. The browser-only New Shows feed is unavailable.
+Install `yt-dlp` on the player host. Browse shows and creators, search genres and save favorites. Configure an optional username or OAuth access token for account views. Separate favorite `styles` with commas.
 
 ## Configuration
 
@@ -27,6 +27,16 @@ Use `[plugins.mixcloud]` in `config.toml` for ordinary settings. `cliamp setup m
 | `cookies_from` | Plugin config |
 
 The module requests these permissions: `provider`, `http`, `credentials`, `catalog`. Inspect `plugin.json` for all features.
+
+### Stream (New Shows)
+
+To enable **Stream (New Shows)**:
+
+1. Use a cliamp build with [browser-cookie HTTP support](https://github.com/bjarneo/cliamp/pull/854). Older hosts cannot load this feed.
+2. Configure `username` or `access_token` to enable account views.
+3. Set `cookies_from` to a browser signed in to Mixcloud, for example `firefox`.
+
+Restart cliamp after setup, then choose **Stream (New Shows)**. The feed uses the account signed in to the browser; a username or OAuth token alone does not authenticate it. `yt-dlp` reads the browser cookies on the player host. The same `cookies_from` setting is also used for playback.
 
 ## Build and test
 

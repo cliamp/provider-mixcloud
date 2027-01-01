@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"slices"
@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	cliamp "github.com/cliamp/provider-mixcloud/sdk"
 )
 
 func feedNode(slug, name, date string) map[string]any {
@@ -34,22 +36,36 @@ func feedPage(username string, nodes []any, cursor string, next bool) map[string
 func providerWithFeed(t *testing.T, handler http.HandlerFunc) (*Provider, *httptest.Server) {
 	t.Helper()
 	server := httptest.NewTLSServer(handler)
-	p := NewFromConfig(Config{Enabled: true, Username: "configured-public-user", AccessToken: "rest-secret", CookiesFrom: "firefox", MaxItems: 3})
-	p.client.httpClient = server.Client()
-	p.client.feedURL = server.URL + "/graphql"
-	p.client.baseURL = server.URL + "/rest"
-	p.client.loadCookies = func(_ context.Context, browser string) (http.CookieJar, error) {
-		if browser != "firefox" {
-			t.Errorf("cookie source = %q", browser)
+	session := server.Client()
+	session.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	withNewShowsHost(t, settings{
+		"username": "configured-public-user", "access_token": "rest-secret", "cookies_from": "firefox", "max_items": "3",
+	}, func(req *http.Request) (any, error) {
+		endpoint, _ := url.Parse(server.URL)
+		req.URL.Scheme, req.URL.Host = endpoint.Scheme, endpoint.Host
+		response, err := session.Do(req)
+		if err != nil {
+			return nil, err
 		}
-		u, _ := url.Parse(server.URL)
-		jar, _ := cookiejar.New(nil)
-		jar.SetCookies(u, []*http.Cookie{
-			{Name: "sessionid", Value: "browser-session", Path: "/", Secure: true, HttpOnly: true},
-			{Name: "unrelated", Value: "other-secret", Domain: ".other.example", Path: "/"},
-		})
-		return jar, nil
+		defer response.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(response.Body, maxErrorBody+1))
+		if err != nil {
+			return nil, err
+		}
+		headers := response.Header.Clone()
+		headers.Del("Set-Cookie")
+		headers.Del("Set-Cookie2")
+		headers.Del("Cookie")
+		return map[string]any{"status": response.StatusCode, "body": body, "headers": headers}, nil
+	})
+	connected, err := connect()
+	if err != nil {
+		server.Close()
+		t.Fatal(err)
 	}
+	p := connected.(*Provider)
+	p.client.httpClient = server.Client()
+	p.client.baseURL = server.URL + "/rest"
 	return p, server
 }
 
@@ -62,14 +78,8 @@ func TestNewShowsPreservesWebsiteOrderAndCursorPagination(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		if c, err := r.Cookie("sessionid"); err != nil || c.Value != "browser-session" {
-			t.Error("website session cookie missing")
-		}
-		if strings.Contains(r.Header.Get("Cookie"), "other-secret") || r.URL.Query().Get("access_token") != "" || r.Header.Get("Authorization") != "" {
-			t.Error("unrelated cookies or OAuth credentials leaked to website feed")
-		}
-		if q := r.URL.Query().Get("query"); !strings.Contains(q, "uploadNotifications(first: $count, after: $cursor)") || strings.Contains(q, "mutation") {
-			t.Errorf("query does not read the website connection: %s", q)
+		if r.Header.Get("Cookie") != "" || r.URL.Query().Get("access_token") != "" || r.Header.Get("Authorization") != "" {
+			t.Error("guest exposed browser cookies or OAuth credentials to its page adapter")
 		}
 		var variables struct {
 			Count  int     `json:"count"`
@@ -196,18 +206,25 @@ func TestNewShowsRejectsPartialOrInvalidFeed(t *testing.T) {
 }
 
 func TestNewShowsRequiresSessionWithoutPublicFallback(t *testing.T) {
-	p := NewFromConfig(Config{Enabled: true, Username: "alice", AccessToken: "token"})
-	p.client.loadCookies = func(context.Context, string) (http.CookieJar, error) {
-		t.Fatal("unexpected cookie extraction")
-		return nil, nil
+	allowFeed := false
+	withNewShowsHost(t, settings{"username": "alice", "access_token": "token"}, func(*http.Request) (any, error) {
+		if !allowFeed {
+			t.Fatal("unexpected host session request without a browser")
+		}
+		return nil, context.Canceled
+	})
+	connected, err := connect()
+	if err != nil {
+		t.Fatal(err)
 	}
-	_, err := p.Tracks(streamID)
+	p := connected.(*Provider)
+	_, err = p.Tracks(streamID)
 	if !errors.Is(err, errNewShowsSession) {
 		t.Fatalf("error = %v", err)
 	}
 
+	allowFeed = true
 	p.cookiesFrom = "firefox"
-	p.client.loadCookies = func(context.Context, string) (http.CookieJar, error) { return nil, context.Canceled }
 	_, err = p.Tracks(streamID)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation = %v", err)
@@ -242,5 +259,124 @@ func TestNewShowsEmptyAndNullNodes(t *testing.T) {
 				t.Fatalf("requests=%d, stopped on null-node page", requests)
 			}
 		})
+	}
+}
+
+// Exercise connect and the production host-call seam rather than injecting a
+// browser cookie jar into the provider. Cookies must remain in the host.
+func withNewShowsHost(t *testing.T, config settings, feed func(*http.Request) (any, error)) {
+	t.Helper()
+	previousCall, previousService := cliamp.Call, service
+	service = nil
+	t.Cleanup(func() { cliamp.Call, service = previousCall, previousService })
+	cliamp.Call = func(method string, params, result any) error {
+		var value any
+		switch method {
+		case "config":
+			value = config
+		case "credentials.get":
+			value = ""
+		case "store.get":
+			value = nil
+		case "http.get":
+			data, err := json.Marshal(params)
+			if err != nil {
+				return err
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(data, &fields); err != nil {
+				return err
+			}
+			if len(fields) != 5 || fields["url"] == nil || fields["headers"] == nil || fields["reload"] == nil || fields["browser_cookies"] == nil || fields["binary"] == nil {
+				t.Fatalf("unexpected browser HTTP parameters: %s", data)
+			}
+			var request struct {
+				URL            string            `json:"url"`
+				Headers        map[string]string `json:"headers"`
+				Reload         bool              `json:"reload"`
+				BrowserCookies bool              `json:"browser_cookies"`
+				Binary         bool              `json:"binary"`
+			}
+			if err := json.Unmarshal(data, &request); err != nil {
+				return err
+			}
+			req, err := http.NewRequest(http.MethodGet, request.URL, nil)
+			if err != nil {
+				return err
+			}
+			if req.URL.Scheme != "https" || req.URL.Host != "app.mixcloud.com" || req.URL.Path != "/graphql" || req.URL.Query().Get("operationName") != "CliampNewShows" || req.URL.Query().Get("query") != newShowsQuery {
+				t.Fatalf("provider changed the New Shows query: %s", request.URL)
+			}
+			var variables struct {
+				Cursor *string `json:"cursor"`
+			}
+			if err := json.Unmarshal([]byte(req.URL.Query().Get("variables")), &variables); err != nil {
+				return err
+			}
+			if !request.BrowserCookies || !request.Binary || request.Reload != (variables.Cursor == nil) {
+				t.Fatalf("browser HTTP flags = %+v, cursor = %v", request, variables.Cursor)
+			}
+			for key, value := range request.Headers {
+				if strings.EqualFold(key, "Cookie") || strings.EqualFold(key, "Authorization") {
+					t.Fatalf("provider supplied a credential header: %s", key)
+				}
+				req.Header.Set(key, value)
+			}
+			if feed == nil {
+				t.Fatal("unexpected New Shows host request")
+			}
+			value, err = feed(req)
+			if err != nil {
+				return err
+			}
+		default:
+			t.Fatalf("unexpected host operation: %s", method)
+		}
+		data, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(data, result)
+	}
+}
+
+func TestNewShowsProductionConfiguration(t *testing.T) {
+	withNewShowsHost(t, settings{"cookies_from": "firefox"}, nil)
+	connected, err := connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := connected.(*Provider).cookiesFrom; got != "firefox" {
+		t.Fatalf("browser source = %q, want firefox", got)
+	}
+}
+
+func TestNewShowsProductionLookup(t *testing.T) {
+	calls := 0
+	withNewShowsHost(t, settings{"cookies_from": "firefox", "max_items": "3"}, func(req *http.Request) (any, error) {
+		calls++
+		var variables struct {
+			Count  int     `json:"count"`
+			Cursor *string `json:"cursor"`
+		}
+		if err := json.Unmarshal([]byte(req.URL.Query().Get("variables")), &variables); err != nil {
+			return nil, err
+		}
+		if variables.Count != 3 || variables.Cursor != nil {
+			t.Fatalf("initial page variables=%+v", variables)
+		}
+		body, err := json.Marshal(feedPage("browser-user", []any{feedNode("one", "One", "2026-10-01T00:00:00Z")}, "", false))
+		// Preserve upstream's single-value streaming decoder behaviour.
+		body = append(body, []byte("\n{}")...)
+		return map[string]any{"status": http.StatusOK, "body": body, "headers": http.Header{}}, err
+	})
+	params, _ := json.Marshal(map[string]string{"id": streamID})
+	result, err := handle("provider.tracks", params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracks := result.([]map[string]any)
+	if calls != 1 || len(tracks) != 1 || tracks[0]["title"] != "One" {
+		t.Fatalf("calls=%d tracks=%v", calls, tracks)
 	}
 }
