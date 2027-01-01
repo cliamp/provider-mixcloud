@@ -2,7 +2,7 @@
   "abi": 1,
   "id": "mixcloud",
   "name": "Mixcloud",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Discover shows and creators, or connect your Mixcloud profile.",
   "permissions": [
     "provider",
